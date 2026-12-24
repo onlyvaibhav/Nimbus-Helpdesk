@@ -23,12 +23,12 @@ Cut order if time runs short: Phase 8 polish, then `list_my_tickets`, then fallb
 **Verify:** employees = 5, leave_balances = 15 rows, tickets = 1 row.
 
 ## Phase 1: RAG (Day 1)
-- [ ] `app/rag/ingest.py`: split each policy by `##` headings; split again if longer than about 350 words (50-word
+- [x] `app/rag/ingest.py`: split each policy by `##` headings; split again if longer than about 350 words (50-word
       overlap). Prefix each chunk with "<doc title> > <heading>". Metadata: `source` (file name), `section`, `category` (HR/IT).
       Collection uses cosine distance. Rebuild the collection on every app start (it is tiny).
-- [ ] `app/rag/retriever.py`: `search(query, k)` returns text, source, section, distance. Drop chunks above `RAG_MAX_DISTANCE`.
-- [ ] CLI: `python -m app.rag.retriever "your question"` prints chunks, sources and distances
-- [ ] Tune `RAG_MAX_DISTANCE` using the 11 questions. Record the distances in `docs/DECISIONS.md`.
+- [x] `app/rag/retriever.py`: `search(query, k)` returns text, source, section, distance. Drop chunks above `RAG_MAX_DISTANCE`.
+- [x] CLI: `python -m app.rag.retriever "your question"` prints chunks, sources and distances
+- [x] Tune `RAG_MAX_DISTANCE` using the 11 questions. Record the distances in `docs/DECISIONS.md`.
 **Verify:** Q01, Q03 (policy part), Q04 return the right file in the top 2 chunks. Q10 (pets) returns nothing below
 the threshold. Q09 (cricket) returns nothing.
 
