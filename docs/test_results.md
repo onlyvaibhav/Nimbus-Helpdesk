@@ -17,3 +17,5 @@ Run through `scripts/run_eval.py` with `handle_message(...)` on 2026-12-24. PII 
 | Q11 | Sensitive number is redacted and not stored | PASS |
 
 **Total: 11/11 passed.** A later repeat hit configured free-provider quota limits; the fallback path is covered by a simulated 429 test.
+
+The U1 stream regression run was attempted after the stream changes. The configured providers returned 429 during the first evaluation item, including its retry, so a new 11/11 U1 result is still pending. The stream-specific and full unit suites pass.

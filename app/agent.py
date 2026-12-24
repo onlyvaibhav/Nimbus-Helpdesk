@@ -4,7 +4,7 @@ import os
 import json
 from pathlib import Path
 import re
-from typing import Any
+from typing import Any, Awaitable, Callable
 
 from pydantic import create_model
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
@@ -123,7 +123,9 @@ def _extract_ticket_ref(result: Any) -> str | None:
 
 async def _data_tools(employee_id: str, tools_called: list[str],
                       created_tickets: list[tuple[str, str]],
-                      allow_ticket: bool) -> list[BaseTool]:
+                      allow_ticket: bool,
+                      event_callback: Callable[[dict[str, str]], Awaitable[None]] | None = None
+                      ) -> list[BaseTool]:
     """Load MCP tools and hide employee_id from every LLM-facing schema."""
     client = MultiServerMCPClient({
         "helpdesk": {"transport": "streamable_http", "url": _mcp_tool_url()}
@@ -154,6 +156,14 @@ async def _data_tools(employee_id: str, tools_called: list[str],
                               **kwargs: Any) -> Any:
             """Call one fixed MCP operation with the logged-in employee ID."""
             tools_called.append(_name)
+            if event_callback:
+                labels = {
+                    "get_my_leave_balance": "Looking up your leave balance…",
+                    "get_my_profile": "Looking up your HR profile…",
+                    "list_my_tickets": "Checking your existing tickets…",
+                    "create_ticket": "Creating your support ticket…",
+                }
+                await event_callback({"type": "status", "text": labels.get(_name, "Checking your records…")})
             if _name == "create_ticket":
                 kwargs["priority"] = _ticket_priority(
                     kwargs.get("title", ""), kwargs.get("description", ""),
@@ -176,12 +186,15 @@ async def _data_tools(employee_id: str, tools_called: list[str],
 
 
 def _policy_tool(
-    sources: list[str], tools_called: list[str], retrieved_chunks: list[dict[str, Any]]
+    sources: list[str], tools_called: list[str], retrieved_chunks: list[dict[str, Any]],
+    event_callback: Callable[[dict[str, str]], Awaitable[None]] | None = None,
 ) -> StructuredTool:
     """Create a policy search tool that marks documents as untrusted context."""
-    def search_policies(query: str) -> str:
+    async def search_policies(query: str) -> str:
         """Search company HR and IT policy documents for relevant sections."""
         tools_called.append("search_policies")
+        if event_callback:
+            await event_callback({"type": "status", "text": "Searching company policies…"})
         matches = search(query)
         for match in matches:
             source = f"{match['source']} ({match['section']})"
@@ -198,7 +211,7 @@ def _policy_tool(
         context = "\n\n".join(str(match["text"]) for match in matches)
         return f"<context>\n{context}\n</context>"
 
-    return StructuredTool.from_function(func=search_policies)
+    return StructuredTool.from_function(coroutine=search_policies)
 
 
 async def run_agent(
@@ -206,6 +219,7 @@ async def run_agent(
     employee_id: str,
     history: list[dict[str, str]] | None = None,
     channel: str = "text",
+    event_callback: Callable[[dict[str, str]], Awaitable[None]] | None = None,
 ) -> tuple[str, list[str], list[str], list[dict[str, Any]], str]:
     """Run one bounded ReAct turn and return answer, sources, tools, and chunks."""
     sources: list[str] = []
@@ -216,10 +230,11 @@ async def run_agent(
     ticket_followup = _is_ticket_followup(question, history)
     if explicit_request and not _has_ticket_details(question):
         return TICKET_CLARIFICATION, sources, tools_called, retrieved_chunks, ""
-    tools = [_policy_tool(sources, tools_called, retrieved_chunks)]
+    tools = [_policy_tool(sources, tools_called, retrieved_chunks, event_callback)]
     tools.extend(await _data_tools(
         employee_id, tools_called, created_tickets,
         allow_ticket=explicit_request or ticket_followup,
+        event_callback=event_callback,
     ))
     prompt = PROMPT_PATH.read_text(encoding="utf-8")
     if ticket_followup:
@@ -264,9 +279,36 @@ async def run_agent(
             messages.append(AIMessage(content=content))
     messages.append(HumanMessage(content=question))
     try:
-        result = await agent.ainvoke(
-            {"messages": messages}, config={"recursion_limit": 13}
-        )
+        if event_callback:
+            result = None
+            async for mode, data in agent.astream(
+                {"messages": messages},
+                config={"recursion_limit": 13},
+                stream_mode=["messages", "values"],
+                version="v1",
+            ):
+                if mode == "messages":
+                    chunk, metadata = data
+                    content = chunk.content
+                    if (metadata.get("langgraph_node") == "agent" and content
+                            and not getattr(chunk, "tool_call_chunks", [])):
+                        if isinstance(content, str):
+                            await event_callback({"type": "chunk", "text": content})
+                        elif isinstance(content, list):
+                            text = "".join(
+                                str(part.get("text", "")) for part in content
+                                if isinstance(part, dict)
+                            )
+                            if text:
+                                await event_callback({"type": "chunk", "text": text})
+                elif mode == "values":
+                    result = data
+            if result is None:
+                raise RuntimeError("Agent stream ended without a final state")
+        else:
+            result = await agent.ainvoke(
+                {"messages": messages}, config={"recursion_limit": 13}
+            )
     except Exception:
         if created_tickets:
             reference, priority = created_tickets[-1]
