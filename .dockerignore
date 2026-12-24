@@ -1,0 +1,13 @@
+.git/
+.vscode/
+venv/
+.venv/
+.pytest_cache/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+.chroma/
+pgdata/
+.env
+.env.*
+!.env.example

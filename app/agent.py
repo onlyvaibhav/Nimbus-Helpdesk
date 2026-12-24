@@ -28,6 +28,17 @@ def _mcp_tool_url() -> str:
     return os.getenv("MCP_SERVER_URL", "http://localhost:8000/mcp")
 
 
+def _is_explicit_ticket_request(question: str) -> bool:
+    """Allow ticket creation only when the employee asks for a ticket."""
+    return bool(re.search(
+        r"\b(?:raise|create|open|submit|log|file)\s+(?:an?\s+)?"
+        r"(?:support\s+|IT\s+|HR\s+)?ticket\b|\bneed\s+(?:an?\s+)?"
+        r"(?:support\s+|IT\s+|HR\s+)?ticket\b",
+        question,
+        flags=re.IGNORECASE,
+    ))
+
+
 def _ticket_priority(title: str, description: str, priority: str) -> str:
     """Apply the fixed hardware priority rules before saving a ticket."""
     text = f"{title} {description}".lower()
@@ -67,7 +78,8 @@ def _extract_ticket_ref(result: Any) -> str | None:
 
 
 async def _data_tools(employee_id: str, tools_called: list[str],
-                      created_tickets: list[tuple[str, str]]) -> list[BaseTool]:
+                      created_tickets: list[tuple[str, str]],
+                      allow_ticket: bool) -> list[BaseTool]:
     """Load MCP tools and hide employee_id from every LLM-facing schema."""
     client = MultiServerMCPClient({
         "helpdesk": {"transport": "streamable_http", "url": _mcp_tool_url()}
@@ -76,6 +88,8 @@ async def _data_tools(employee_id: str, tools_called: list[str],
     wrapped = []
     for remote in remote_tools:
         public_name = TOOL_NAMES[remote.name]
+        if public_name == "create_ticket" and not allow_ticket:
+            continue
         fields = {}
         schema = remote.args_schema
         properties = schema.get("properties", {}) if isinstance(schema, dict) else {}
@@ -146,7 +160,10 @@ async def run_agent(
     tools_called: list[str] = []
     created_tickets: list[tuple[str, str]] = []
     tools = [_policy_tool(sources, tools_called)]
-    tools.extend(await _data_tools(employee_id, tools_called, created_tickets))
+    tools.extend(await _data_tools(
+        employee_id, tools_called, created_tickets,
+        allow_ticket=_is_explicit_ticket_request(question),
+    ))
     prompt = PROMPT_PATH.read_text(encoding="utf-8")
     if channel == "voice":
         prompt += "\n\nFor voice replies, answer in at most 3 short sentences."
