@@ -18,7 +18,7 @@ Cut order if time runs short: Phase 8 polish, then `list_my_tickets`, then fallb
 - [x] Create the package structure from PRD section 5.3 (`app/`, `scripts/`, empty modules with docstrings)
 - [x] `app/config.py` reads all variables in `.env.example` (pydantic-settings)
 - [x] `docker compose build` succeeds
-- [ ] `docker compose up -d db` then check the data:
+- [x] `docker compose up -d db` then check the data:
       `docker compose exec db psql -U helpdesk -d helpdesk -c "select count(*) from employees;"` returns 5
 **Verify:** employees = 5, leave_balances = 15 rows, tickets = 1 row.
 
@@ -33,10 +33,10 @@ Cut order if time runs short: Phase 8 polish, then `list_my_tickets`, then fallb
 the threshold. Q09 (cricket) returns nothing.
 
 ## Phase 2: MCP server (Day 2)
-- [ ] `app/mcp_server/server.py` using the MCP Python SDK (FastMCP), streamable HTTP on port 8000, path `/mcp`
-- [ ] Tools: `get_leave_balance`, `get_profile`, `list_tickets`, `create_ticket` (see PRD 6.2). Parameterized SQL only.
-- [ ] `scripts/mcp_smoke.py`: connects, lists tools, calls each one for E102
-- [ ] Prove the permissions: as `mcp_user`, `select salary_inr from employees` must fail (add as a pytest)
+- [x] `app/mcp_server/server.py` using the MCP Python SDK (FastMCP), streamable HTTP on port 8000, path `/mcp`
+- [x] Tools: `get_leave_balance`, `get_profile`, `list_tickets`, `create_ticket` (see PRD 6.2). Parameterized SQL only.
+- [x] `scripts/mcp_smoke.py`: connects, lists tools, calls each one for E102
+- [x] Prove the permissions: as `mcp_user`, `select salary_inr from employees` must fail (add as a pytest)
 **Verify:** smoke script prints leave balance casual 7, sick 8, earned 11 for E102. The permission test passes.
 
 ## Phase 3: Agent and pipeline (Day 2)

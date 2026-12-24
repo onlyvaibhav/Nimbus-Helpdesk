@@ -39,6 +39,7 @@ services:
     env_file: .env
     environment:
       MCP_SERVER_URL: http://mcp:8000/mcp
+      DATABASE_URL: postgresql://mcp_user:mcp_readonly_pw@db:5432/helpdesk
     ports:
       - "7860:7860"
     depends_on:
