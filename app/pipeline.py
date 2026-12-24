@@ -1,4 +1,4 @@
-"""Shared text and voice entry point for a helpdesk message."""
+"""Shared text and voice entry point with input and output guardrails."""
 
 import re
 from dataclasses import dataclass, field
@@ -6,13 +6,15 @@ from time import perf_counter
 from typing import Any
 
 from app.agent import run_agent
-
-ERROR_MESSAGE = "I'm having a temporary problem. Please try again in a minute."
+from app.guardrails.input_guard import check_input
+from app.guardrails.messages import PII_NOTICE, REFUSALS
+from app.guardrails.output_guard import check_output
+from app.guardrails.pii import redact
 
 
 @dataclass
 class PipelineResult:
-    """Answer and small set of details used by the UI and tests."""
+    """Answer and guard details used by the UI and tests."""
 
     answer: str
     spoken: str
@@ -36,21 +38,48 @@ async def handle_message(
     history: list[dict[str, str]] | None = None,
     channel: str = "text",
 ) -> PipelineResult:
-    """Run a message through the agent and add source information in code."""
+    """Guard input, run the agent, then guard and annotate its answer."""
     started = perf_counter()
-    history = history or []
+    input_result = await check_input(text, employee_id)
+    if input_result.blocked:
+        answer = REFUSALS.get(input_result.verdict, REFUSALS["error"])
+        return PipelineResult(
+            answer=answer,
+            spoken=_spoken_text(answer),
+            verdict=input_result.verdict,
+            blocked=True,
+            debug={"reason": input_result.reason,
+                   "pii_redacted": input_result.pii_redacted,
+                   "elapsed_ms": round((perf_counter() - started) * 1000)},
+        )
+
+    safe_history = [
+        {"role": item.get("role", ""), "content": redact(item.get("content", ""))}
+        for item in (history or [])[-12:]
+    ]
     try:
         answer, sources, tools_called = await run_agent(
-            text, employee_id, history[-12:], channel
+            input_result.text, employee_id, safe_history, channel
         )
     except Exception as exc:
+        answer = REFUSALS["error"]
         return PipelineResult(
-            answer=ERROR_MESSAGE, spoken=ERROR_MESSAGE, verdict="error", blocked=True,
+            answer=answer,
+            spoken=answer,
+            verdict="error",
+            blocked=True,
             debug={"error": type(exc).__name__,
                    "elapsed_ms": round((perf_counter() - started) * 1000)},
         )
-    if any(name in tools_called for name in
-           ("get_my_leave_balance", "get_my_profile", "list_my_tickets", "create_ticket")):
+
+    output_result = check_output(answer)
+    answer = output_result.text
+    if input_result.pii_redacted and not output_result.canary_found:
+        answer = answer.rstrip() + PII_NOTICE
+
+    if any(name in tools_called for name in (
+        "get_my_leave_balance", "get_my_profile", "list_my_tickets", "create_ticket"
+    )):
         sources.append("HR database")
     if sources:
         answer = f"{answer.rstrip()}\n\nSources: " + "; ".join(dict.fromkeys(sources))
@@ -59,5 +88,10 @@ async def handle_message(
         spoken=_spoken_text(answer),
         sources=list(dict.fromkeys(sources)),
         tools_called=tools_called,
-        debug={"elapsed_ms": round((perf_counter() - started) * 1000)},
+        verdict=output_result.verdict,
+        blocked=output_result.canary_found,
+        debug={"reason": input_result.reason,
+               "pii_redacted": input_result.pii_redacted or output_result.pii_redacted,
+               "canary_found": output_result.canary_found,
+               "elapsed_ms": round((perf_counter() - started) * 1000)},
     )

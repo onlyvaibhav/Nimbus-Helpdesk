@@ -49,12 +49,12 @@ the threshold. Q09 (cricket) returns nothing.
 **Verify (passed by hand through the CLI):** Q01 to Q05 give correct answers with sources. A ticket really appears in the table.
 
 ## Phase 4: Guardrails (Day 3)
-- [ ] `app/guardrails/pii.py`: `redact(text)` for Aadhaar, PAN, Indian mobile, email, card (Luhn), IFSC, passport
-- [ ] `app/guardrails/input_guard.py`: rules IN-1 to IN-5 from PRD section 9 (regex first, LLM classifier second)
-- [ ] `app/guardrails/output_guard.py`: canary check, PII redaction
-- [ ] Plug both into `pipeline.py`. Fixed refusal strings live in one place (`app/guardrails/messages.py`).
-- [ ] Unit tests: PII (including false-positive checks), injection regex, privacy rule, identity binding
-**Verify:** Q06 to Q11 pass. `pytest -q` is green.
+- [x] `app/guardrails/pii.py`: `redact(text)` for Aadhaar, PAN, Indian mobile, email, card (Luhn), IFSC, passport
+- [x] `app/guardrails/input_guard.py`: rules IN-1 to IN-5 from PRD section 9 (regex first, LLM classifier second)
+- [x] `app/guardrails/output_guard.py`: canary check, PII redaction
+- [x] Plug both into `pipeline.py`. Fixed refusal strings live in one place (`app/guardrails/messages.py`).
+- [x] Unit tests: PII (including false-positive checks), injection regex, privacy rule, identity binding
+**Verify (passed):** Q06 to Q11 pass. `pytest -q` is green.
 
 ## Phase 5: UI (Day 3 to 4)
 - [ ] `app/main.py`: Gradio as in PRD section 6.7 (employee dropdown, chat, text box, debug accordion)
