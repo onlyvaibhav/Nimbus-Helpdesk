@@ -1,0 +1,20 @@
+# Package names only. After the first successful build, the coding agent must pin
+# exact versions here (pip freeze for these packages) so the reviewer gets the same result.
+gradio
+langgraph
+langchain
+langchain-core
+langchain-google-genai
+langchain-openai          # used for any OpenAI-compatible endpoint (Groq, Ollama, ...)
+langchain-mcp-adapters
+mcp
+chromadb
+faster-whisper
+edge-tts
+psycopg[binary]
+pydantic
+pydantic-settings
+python-dotenv
+pyyaml
+pytest
+pytest-asyncio

@@ -1,0 +1,52 @@
+# Run everything with:  cp .env.example .env  (add your free Gemini key)  then  docker compose up --build
+# Open http://localhost:7860
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-helpdesk}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-helpdesk_pw}
+      POSTGRES_DB: helpdesk
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Scripts here run ONLY the first time the volume is created.
+      # To reset the database: docker compose down -v
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d helpdesk"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    # Postgres is NOT published to the host on purpose (safer).
+    # For debugging only, uncomment:
+    # ports: ["5432:5432"]
+
+  mcp:
+    build: .
+    command: python -m app.mcp_server.server
+    environment:
+      # Limited role created in db/init/01_schema.sql (no access to salary / PAN columns)
+      DATABASE_URL: postgresql://mcp_user:mcp_readonly_pw@db:5432/helpdesk
+      MCP_HOST: 0.0.0.0
+      MCP_PORT: "8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  app:
+    build: .
+    command: python -m app.main
+    env_file: .env
+    environment:
+      MCP_SERVER_URL: http://mcp:8000/mcp
+    ports:
+      - "7860:7860"
+    depends_on:
+      - mcp
+    volumes:
+      - ./data:/app/data:ro
+      - chroma_data:/app/.chroma
+
+volumes:
+  pgdata:
+  chroma_data:

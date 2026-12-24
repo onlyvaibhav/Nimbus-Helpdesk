@@ -1,0 +1,11 @@
+.env
+__pycache__/
+*.pyc
+.venv/
+.chroma/
+pgdata/
+*.mp3
+*.wav
+tmp/
+.DS_Store
+.pytest_cache/
