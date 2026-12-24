@@ -1,17 +1,19 @@
 # -*- coding: utf-8 -*-
 """Application configuration loaded from environment variables."""
 
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
     """Pydantic Settings class loading all config from .env and env environment."""
 
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
     # LLM
     LLM_PROVIDER: str = "gemini"
     GEMINI_API_KEY: str = ""
-    GEMINI_MODEL: str = "gemini-2.5-flash"
-    GUARD_MODEL: str = "gemini-2.5-flash-lite"
+    GEMINI_MODEL: str = "gemini-3.5-flash"
+    GUARD_MODEL: str = "gemini-3.5-flash-lite"
 
     # openai_compat fallback
     OPENAI_COMPAT_BASE_URL: str = ""
@@ -38,10 +40,6 @@ class Settings(BaseSettings):
     # Database (demo credentials, not published outside Docker)
     POSTGRES_USER: str = "helpdesk"
     POSTGRES_PASSWORD: str = "helpdesk_pw"
-
-    class Config:
-        env_file = ".env"
-
 
 settings = Settings()
 

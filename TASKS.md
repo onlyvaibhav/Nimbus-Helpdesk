@@ -40,13 +40,13 @@ the threshold. Q09 (cricket) returns nothing.
 **Verify:** smoke script prints leave balance casual 7, sick 8, earned 11 for E102. The permission test passes.
 
 ## Phase 3: Agent and pipeline (Day 2)
-- [ ] `app/llm.py`: `get_llm()` and `get_guard_llm()` for `gemini` and `openai_compat`, with retry and backoff
-- [ ] `app/agent.py`: LangGraph ReAct agent with tools `search_policies` + MCP tools wrapped for identity binding
+- [x] `app/llm.py`: `get_llm()` and `get_guard_llm()` for `gemini` and `openai_compat`, with retry and backoff
+- [x] `app/agent.py`: LangGraph ReAct agent with tools `search_policies` + MCP tools wrapped for identity binding
       (the LLM cannot see or set `employee_id`). Load `app/prompts/system_prompt.md`.
-- [ ] `app/pipeline.py`: `handle_message(text, employee_id, history, channel)` returns `PipelineResult`.
+- [x] `app/pipeline.py`: `handle_message(text, employee_id, history, channel)` returns `PipelineResult`.
       Sources are built by code from tool results. Guards are plugged in during Phase 4.
-- [ ] `app/cli.py`: simple terminal chat for fast testing
-**Verify (by hand, through the CLI):** Q01 to Q05 give correct answers with sources. A ticket really appears in the table.
+- [x] `app/cli.py`: simple terminal chat for fast testing
+**Verify (passed by hand through the CLI):** Q01 to Q05 give correct answers with sources. A ticket really appears in the table.
 
 ## Phase 4: Guardrails (Day 3)
 - [ ] `app/guardrails/pii.py`: `redact(text)` for Aadhaar, PAN, Indian mobile, email, card (Luhn), IFSC, passport
