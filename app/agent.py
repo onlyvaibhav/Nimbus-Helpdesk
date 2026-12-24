@@ -131,7 +131,9 @@ async def _data_tools(employee_id: str, tools_called: list[str],
     return wrapped
 
 
-def _policy_tool(sources: list[str], tools_called: list[str]) -> StructuredTool:
+def _policy_tool(
+    sources: list[str], tools_called: list[str], retrieved_chunks: list[dict[str, Any]]
+) -> StructuredTool:
     """Create a policy search tool that marks documents as untrusted context."""
     def search_policies(query: str) -> str:
         """Search company HR and IT policy documents for relevant sections."""
@@ -141,6 +143,12 @@ def _policy_tool(sources: list[str], tools_called: list[str]) -> StructuredTool:
             source = f"{match['source']} ({match['section']})"
             if source not in sources:
                 sources.append(source)
+            retrieved_chunks.append({
+                "source": match["source"],
+                "section": match["section"],
+                "distance": match["distance"],
+                "text": str(match["text"])[:500],
+            })
         if not matches:
             return "NO_RELEVANT_DOCUMENTS"
         context = "\n\n".join(str(match["text"]) for match in matches)
@@ -154,12 +162,13 @@ async def run_agent(
     employee_id: str,
     history: list[dict[str, str]] | None = None,
     channel: str = "text",
-) -> tuple[str, list[str], list[str]]:
-    """Run one bounded ReAct turn and return answer, sources, and tool names."""
+) -> tuple[str, list[str], list[str], list[dict[str, Any]]]:
+    """Run one bounded ReAct turn and return answer, sources, tools, and chunks."""
     sources: list[str] = []
     tools_called: list[str] = []
+    retrieved_chunks: list[dict[str, Any]] = []
     created_tickets: list[tuple[str, str]] = []
-    tools = [_policy_tool(sources, tools_called)]
+    tools = [_policy_tool(sources, tools_called, retrieved_chunks)]
     tools.extend(await _data_tools(
         employee_id, tools_called, created_tickets,
         allow_ticket=_is_explicit_ticket_request(question),
@@ -186,7 +195,7 @@ async def run_agent(
         if created_tickets:
             reference, priority = created_tickets[-1]
             return (f"Your IT ticket {reference} has been created with priority "
-                    f"{priority}.", sources, tools_called)
+                    f"{priority}.", sources, tools_called, retrieved_chunks)
         raise
     answer = result["messages"][-1].content
     if isinstance(answer, list):
@@ -195,4 +204,4 @@ async def run_agent(
     if created_tickets:
         reference, priority = created_tickets[-1]
         answer = f"Your IT ticket {reference} has been created with priority {priority}."
-    return str(answer), sources, tools_called
+    return str(answer), sources, tools_called, retrieved_chunks

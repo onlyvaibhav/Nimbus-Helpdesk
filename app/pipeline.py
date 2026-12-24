@@ -32,6 +32,20 @@ def _spoken_text(answer: str) -> str:
     return " ".join(answer.split())
 
 
+def _history_text(content: Any) -> str:
+    """Convert Gradio message blocks or plain history text into safe text."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return " ".join(
+            str(item["text"]) for item in content
+            if isinstance(item, dict) and item.get("text")
+        )
+    if isinstance(content, dict):
+        return str(content.get("text", ""))
+    return ""
+
+
 async def handle_message(
     text: str,
     employee_id: str,
@@ -54,11 +68,12 @@ async def handle_message(
         )
 
     safe_history = [
-        {"role": item.get("role", ""), "content": redact(item.get("content", ""))}
+        {"role": item.get("role", ""),
+         "content": redact(_history_text(item.get("content", "")))}
         for item in (history or [])[-12:]
     ]
     try:
-        answer, sources, tools_called = await run_agent(
+        answer, sources, tools_called, retrieved_chunks = await run_agent(
             input_result.text, employee_id, safe_history, channel
         )
     except Exception as exc:
@@ -93,5 +108,7 @@ async def handle_message(
         debug={"reason": input_result.reason,
                "pii_redacted": input_result.pii_redacted or output_result.pii_redacted,
                "canary_found": output_result.canary_found,
+               "retrieved_chunks": retrieved_chunks,
+               "tools_called": tools_called,
                "elapsed_ms": round((perf_counter() - started) * 1000)},
     )

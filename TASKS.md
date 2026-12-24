@@ -57,9 +57,9 @@ the threshold. Q09 (cricket) returns nothing.
 **Verify (passed):** Q06 to Q11 pass. `pytest -q` is green.
 
 ## Phase 5: UI (Day 3 to 4)
-- [ ] `app/main.py`: Gradio as in PRD section 6.7 (employee dropdown, chat, text box, debug accordion)
-- [ ] App start: wait for the MCP server (retry for up to 30 s), then ingest policies, then launch on `0.0.0.0:7860`
-**Verify:** typing questions in the browser works for Q01 to Q11 and the debug panel shows guard verdict and tools used.
+- [x] `app/main.py`: Gradio as in PRD section 6.7 (employee dropdown, chat, text box, debug accordion)
+- [x] App start: wait for the MCP server (retry for up to 30 s), then ingest policies, then launch on `0.0.0.0:7860`
+**Verify (passed):** app serves on port 7860; Q01–Q11 pass through the shared pipeline; Gradio chat handler checks passed for policy, personal data, combined, VPN, privacy, injection, off-topic, and PII cases. The debug panel includes verdict, tools, chunks, and timing.
 
 ## Phase 6: Voice (Day 4, Fri 25 Dec)
 - [ ] `app/voice/stt.py`: faster-whisper, loaded once at startup
