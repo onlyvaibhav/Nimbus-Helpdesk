@@ -6,7 +6,7 @@ from time import perf_counter
 from typing import Any
 
 from app.agent import run_agent
-from app.guardrails.input_guard import check_input
+from app.guardrails.input_guard import check_input, classify_error
 from app.guardrails.messages import PII_NOTICE, REFUSALS
 from app.guardrails.output_guard import check_output
 from app.guardrails.pii import redact
@@ -62,9 +62,13 @@ async def handle_message(
 ) -> PipelineResult:
     """Guard input, run the agent, then guard and annotate its answer."""
     started = perf_counter()
-    input_result = await check_input(text, employee_id)
+    guard_history = [
+        {"role": item.get("role", ""), "content": redact(_history_text(item.get("content", "")))}
+        for item in (history or [])[-4:]
+    ]
+    input_result = await check_input(text, employee_id, guard_history)
     if input_result.blocked:
-        answer = REFUSALS.get(input_result.verdict, REFUSALS["error"])
+        answer = REFUSALS.get(input_result.reason, REFUSALS.get(input_result.verdict, REFUSALS["error"]))
         return PipelineResult(
             answer=answer,
             spoken=_spoken_text(answer),
@@ -86,13 +90,14 @@ async def handle_message(
             input_result.text, employee_id, safe_history, channel
         )
     except Exception as exc:
-        answer = REFUSALS["error"]
+        error_category = classify_error(exc)
+        answer = REFUSALS.get(error_category, REFUSALS["error"])
         return PipelineResult(
             answer=answer,
             spoken=answer,
             verdict="error",
             blocked=True,
-            debug={"error": type(exc).__name__,
+            debug={"error": error_category,
                    "elapsed_ms": round((perf_counter() - started) * 1000)},
         )
 

@@ -57,12 +57,20 @@ def _has_ticket_details(question: str) -> bool:
 
 
 def _is_ticket_followup(question: str, history: list[dict[str, str]] | None) -> bool:
-    """Recognize a detailed answer to the fixed ticket clarification prompt."""
-    if not _has_ticket_details(question) or not history:
+    """Recognize a reply to a ticket clarification using the earlier request."""
+    if not history:
         return False
     previous_user_requested = any(
         item.get("role") == "user" and _is_explicit_ticket_request(item.get("content", ""))
         for item in history[-4:]
+    )
+    latest = history[-1]
+    return bool(
+        previous_user_requested
+        and latest.get("role") == "assistant"
+        and latest.get("content") == TICKET_CLARIFICATION
+        and (_has_ticket_details(question)
+             or re.search(r"\bmy ticket (?:raised|created|please)\b", question, re.I))
     )
 
 
@@ -73,12 +81,6 @@ def _provider_marker(used_provider: list[str], provider: str) -> RunnableLambda:
         return _tag_provider(message, provider)
 
     return RunnableLambda(mark)
-    latest = history[-1]
-    return (
-        previous_user_requested
-        and latest.get("role") == "assistant"
-        and latest.get("content") == TICKET_CLARIFICATION
-    )
 
 
 def _ticket_priority(title: str, description: str, priority: str) -> str:
@@ -220,6 +222,12 @@ async def run_agent(
         allow_ticket=explicit_request or ticket_followup,
     ))
     prompt = PROMPT_PATH.read_text(encoding="utf-8")
+    if ticket_followup:
+        prompt += (
+            "\n\nTicket follow-up: the employee already asked to raise this laptop ticket and has now confirmed. "
+            "Call create_ticket using the original request as the description. Use category IT, title "
+            "Laptop support request, and priority P3. Do not list existing tickets or ask again."
+        )
     if channel == "voice":
         prompt += (
             "\n\nFor voice replies, sound like a calm, helpful coworker. "

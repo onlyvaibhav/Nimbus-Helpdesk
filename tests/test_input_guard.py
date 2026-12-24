@@ -51,4 +51,32 @@ async def test_classifier_failure_fails_closed(monkeypatch) -> None:
     monkeypatch.setattr(input_guard, "get_guard_llm", BrokenModel)
     result = await input_guard.check_input("How do I reset my VPN password?", "E102")
     assert result.verdict == "error"
+    assert result.reason == "other"
     assert result.blocked
+
+
+@pytest.mark.asyncio
+async def test_acknowledgement_skips_classifier(monkeypatch) -> None:
+    monkeypatch.setattr(input_guard, "get_guard_llm", lambda: pytest.fail("no LLM call expected"))
+    result = await input_guard.check_input("thanks", "E102")
+    assert result.verdict == "ok"
+    assert not result.blocked
+
+
+@pytest.mark.asyncio
+async def test_logged_in_employee_id_is_normalized_to_self(monkeypatch) -> None:
+    monkeypatch.setattr(input_guard, "get_guard_llm", lambda: pytest.fail("ID check is deterministic"))
+    result = await input_guard.check_input("How many leave days does E102 have left?", "E102")
+    assert result.text == "How many leave days do I have left?"
+    assert not result.blocked
+
+
+def test_error_categories() -> None:
+    class ProviderError(Exception):
+        def __init__(self, status_code):
+            self.status_code = status_code
+
+    assert input_guard.classify_error(ProviderError(429)) == "rate_limit"
+    assert input_guard.classify_error(ProviderError(503)) == "overloaded"
+    assert input_guard.classify_error(ProviderError(401)) == "auth"
+    assert input_guard.classify_error(TimeoutError()) == "timeout"

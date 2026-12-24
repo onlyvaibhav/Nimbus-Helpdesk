@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     LLM_FALLBACK_ORDER: str = "gemini,groq,openrouter"
     GEMINI_API_KEY: str = ""
     GEMINI_MODEL: str = "gemini-3.5-flash"
+    GEMINI_FALLBACK_MODEL: str = ""
     GUARD_MODEL: str = "gemini-3.5-flash-lite"
 
     GROQ_API_KEY: str = ""
@@ -57,6 +58,7 @@ settings = Settings()
 LLM_FALLBACK_ORDER = settings.LLM_FALLBACK_ORDER
 GEMINI_API_KEY = settings.GEMINI_API_KEY
 GEMINI_MODEL = settings.GEMINI_MODEL
+GEMINI_FALLBACK_MODEL = settings.GEMINI_FALLBACK_MODEL
 GUARD_MODEL = settings.GUARD_MODEL
 GROQ_API_KEY = settings.GROQ_API_KEY
 GROQ_MODEL = settings.GROQ_MODEL

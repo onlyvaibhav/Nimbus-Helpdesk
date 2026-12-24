@@ -16,7 +16,8 @@ if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
 from app.config import DEFAULT_EMPLOYEE_ID
-from app.llm import get_llm
+from app.llm import get_resilient_llm
+from app.guardrails.input_guard import classify_error
 from app.pipeline import handle_message
 from app.rag.ingest import ingest
 from app.voice.stt import get_model, transcribe
@@ -63,12 +64,16 @@ async def wait_for_mcp(timeout_seconds: int = 30) -> None:
 
 
 @st.cache_resource
-def initialize_app() -> int:
+def initialize_app() -> tuple[int, str]:
     """Check configuration, wait for MCP, and load policies once per server."""
-    get_llm()
+    try:
+        get_resilient_llm().invoke("Reply with OK.")
+        llm_status = "OK"
+    except Exception as exc:
+        llm_status = classify_error(exc)
     get_model()
     asyncio.run(wait_for_mcp())
-    return ingest()
+    return ingest(), llm_status
 
 
 def debug_summary(result: Any) -> dict[str, Any]:
@@ -170,7 +175,7 @@ def main() -> None:
     </style>
     """, unsafe_allow_html=True)
     try:
-        chunk_count = initialize_app()
+        chunk_count, llm_status = initialize_app()
     except Exception as exc:
         st.error(str(exc))
         st.stop()
@@ -178,6 +183,8 @@ def main() -> None:
     st.sidebar.markdown('<div class="brand">◈ Nimbus Helpdesk</div>', unsafe_allow_html=True)
     st.sidebar.markdown("<div class='side-note'>Your HR and IT assistant</div>", unsafe_allow_html=True)
     st.sidebar.divider()
+    if llm_status != "OK":
+        st.warning(f"AI provider status: {llm_status.replace('_', ' ')}. Answers may be temporarily unavailable.")
     st.sidebar.markdown("**Workspace**")
     labels = list(EMPLOYEES)
     default_id = DEFAULT_EMPLOYEE_ID if DEFAULT_EMPLOYEE_ID in EMPLOYEES.values() else "E102"
@@ -233,13 +240,29 @@ def main() -> None:
         try:
             with st.spinner("Listening to your message..."):
                 stt_started = time.perf_counter()
-                transcript = transcribe(recording.getvalue())
+                transcription = transcribe(recording.getvalue())
                 stt_ms = round((time.perf_counter() - stt_started) * 1000)
-            process_turn(
-                transcript, employee_id, channel="voice",
-                short_audio=len(transcript.split()) < 2,
-                stt_ms=stt_ms,
-            )
+            if transcription.text:
+                process_turn(
+                    transcription.text, employee_id, channel="voice",
+                    short_audio=len(transcription.text.split()) < 2,
+                    stt_ms=stt_ms,
+                )
+            else:
+                answer = "I didn't catch that. Please try again."
+                st.session_state.messages.extend([
+                    {"role": "user", "content": "(No clear speech detected)"},
+                    {"role": "assistant", "content": answer, "provider": ""},
+                ])
+                st.session_state.latest_debug = {
+                    "channel": "voice", "stt_ms": stt_ms,
+                    "transcription_reason": transcription.reason,
+                    "pipeline_called": False,
+                }
+                with st.chat_message("user"):
+                    st.caption("No clear speech detected")
+                with st.chat_message("assistant"):
+                    st.markdown(answer)
         except Exception:
             st.error("Voice processing failed. Please try again or type your question.")
 

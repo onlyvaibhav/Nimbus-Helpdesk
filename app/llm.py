@@ -5,6 +5,7 @@ from langchain_core.runnables import Runnable, RunnableLambda
 
 from app.config import (
     GEMINI_API_KEY,
+    GEMINI_FALLBACK_MODEL,
     GEMINI_MODEL,
     GROQ_API_KEY,
     GROQ_GUARD_MODEL,
@@ -105,9 +106,13 @@ def _models(guard: bool = False) -> list[tuple[str, BaseChatModel]]:
         if configured is None:
             continue
         _key, model_name = configured
-        # Guard retries are handled by the input guard; main calls get one client retry.
+        # The input guard handles retries; provider chains handle answer-call failover.
         retries = 0 if guard else 1
         candidates.append((provider, _make_model(provider, model_name, 0.0 if guard else 0.1, retries)))
+        if provider == "gemini" and GEMINI_FALLBACK_MODEL and GEMINI_FALLBACK_MODEL != model_name:
+            candidates.append(("gemini fallback", _make_model(
+                "gemini", GEMINI_FALLBACK_MODEL, 0.0 if guard else 0.1, retries
+            )))
     if not candidates:
         raise ValueError(
             "No LLM provider is configured. Add at least one provider key to .env."
@@ -136,6 +141,14 @@ def _tag_provider(message: object, provider: str) -> object:
 def get_llm() -> BaseChatModel:
     """Return the first configured answer model for startup validation."""
     return get_llm_candidates()[0]
+
+
+def get_resilient_llm() -> Runnable:
+    """Return a startup probe chain that can test configured provider fallbacks."""
+    models = get_llm_candidates()
+    if len(models) == 1:
+        return models[0]
+    return models[0].with_fallbacks(models[1:], exceptions_to_handle=(Exception,))
 
 
 def get_guard_llm() -> Runnable:
