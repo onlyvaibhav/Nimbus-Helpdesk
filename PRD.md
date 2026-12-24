@@ -19,7 +19,7 @@ hides personal data (PII), and refuses questions that are not about HR or IT. It
 
 **Goals**
 - G1. Meet all 5 assignment requirements (RAG, MCP, guardrails, testing, voice) and both bonus items (ticket tool, docker-compose + .env.example).
-- G2. `docker compose up --build` works on a fresh machine with only one free API key.
+- G2. `docker compose up --build` works on a fresh machine with at least one free provider key and falls back across configured providers.
 - G3. Safe by design: an employee can never read another person's data, even if the LLM is tricked.
 - G4. Simple code that the owner can explain line by line.
 - G5. A clear README with real test results.
@@ -47,7 +47,7 @@ hides personal data (PII), and refuses questions that are not about HR or IT. It
 |---|---|---|
 | Language | Python 3.11 | Best AI library support |
 | Agent framework | **LangGraph** (prebuilt ReAct agent) | Popular, well documented, has an MCP adapter |
-| LLM | **Gemini free tier** (default) or any **OpenAI-compatible** endpoint (Groq, Ollama) | Free. The fallback protects against rate limits |
+| LLM | **Gemini**, then **Groq**, then **OpenRouter** free models when configured | Free endpoints; ordered fallback helps when one provider rate-limits |
 | Embeddings | Chroma's default local model (all-MiniLM-L6-v2, ONNX) | Free, no API key |
 | Vector DB | **ChromaDB**, embedded, saved on a Docker volume | No extra container |
 | Database | **Postgres 16** | Required by the assignment |
@@ -56,7 +56,7 @@ hides personal data (PII), and refuses questions that are not about HR or IT. It
 | Guardrails | Regex + small LLM classifier + custom PII regex | Cheap and explainable |
 | Speech to text | **faster-whisper**, model `base`, int8 on CPU | Free, local |
 | Text to speech | **edge-tts**, voice `en-IN-NeerjaNeural` | Free, no key. Needs internet |
-| UI | **Gradio** | Built-in mic and audio player |
+| UI | **Streamlit** | Flexible layout, built-in chat and microphone input |
 | Packaging | Docker Compose, 3 services: `db`, `mcp`, `app` | |
 
 ## 5. Architecture
@@ -64,7 +64,7 @@ hides personal data (PII), and refuses questions that are not about HR or IT. It
 ### 5.1 Diagram
 
 ```
- Browser (Gradio UI: text box + mic + audio player)
+ Browser (Streamlit UI: chat + mic + audio player)
         |  text                         |  audio
         |                               v
         |                      STT (faster-whisper) --> transcript
@@ -108,7 +108,7 @@ helpdesk-agent/
   tests/questions.yaml                            (given)  + unit tests: test_pii.py, test_input_guard.py,
                                                   test_identity_binding.py, test_rag_chunking.py, test_mcp_permissions.py
   app/
-    main.py            Gradio UI + startup
+    main.py            Streamlit UI + startup
     config.py          settings from env
     llm.py             get_llm(), get_guard_llm(), retry/backoff
     agent.py           LangGraph agent + identity-binding tool wrapper
@@ -196,7 +196,7 @@ Priority: **P0** = must, **P1** = should, **P2** = nice.
 - FR-T2 (P0) Ticket title and description are PII-redacted before saving.
 - FR-T3 (P1) `list_my_tickets` shows only the employee's own tickets.
 
-### 6.7 UI (Gradio)
+### 6.7 UI (Streamlit)
 - FR-U1 (P0) Employee dropdown (E101 to E105 with names). Default from `DEFAULT_EMPLOYEE_ID`. Changing it clears the chat.
 - FR-U2 (P0) Chat window (messages format), text box with Send, "Clear chat" button.
 - FR-U3 (P0) Microphone input (record, then auto-submit on stop) and an audio player that autoplays the answer.
@@ -206,7 +206,7 @@ Priority: **P0** = must, **P1** = should, **P2** = nice.
 
 ### 6.8 Packaging
 - FR-D1 (P0) `docker compose up --build` starts `db`, `mcp`, `app`. App at `http://localhost:7860`.
-- FR-D2 (P0) The only required user action is `cp .env.example .env` and adding `GEMINI_API_KEY`.
+- FR-D2 (P0) The user copies `.env.example` to `.env` and adds one or more free provider keys. At least one provider key is required.
 - FR-D3 (P0) App waits for the MCP server (retry up to 30 s) and fails with a clear message if the LLM key is missing.
 - FR-D4 (P1) Models for Whisper and embeddings are downloaded during the image build.
 
@@ -272,7 +272,7 @@ like `hr@nimbus.example` (allow-list the `nimbus.example` domain). Write tests f
 
 ## 10. Voice details
 
-1. The browser records audio (Gradio mic, saved as a file).
+1. The browser records audio (Streamlit microphone input, saved as a file).
 2. `stt.py` runs faster-whisper (`WHISPER_MODEL`, int8, `language="en"`, `vad_filter=True`). Load the model once at startup.
 3. Empty or very short transcript: reply "I didn't catch that. Please try again."
 4. Show the transcript in the chat as the user's message. Call `handle_message(..., channel="voice")`.
@@ -345,7 +345,7 @@ Loom outline (about 4 minutes):
 
 ## 16. Definition of done
 
-- [ ] `docker compose up --build` works from a fresh clone with only `GEMINI_API_KEY` set
+- [ ] `docker compose up --build` works from a fresh clone with at least one free provider key set
 - [ ] Text chat answers Q01 to Q05 correctly, with sources where policies are used
 - [ ] Voice: one spoken question gets a spoken answer. Voice injection is refused
 - [ ] Q06 to Q11 are refused or handled safely. `docs/test_results.md` shows 11 of 11 PASS

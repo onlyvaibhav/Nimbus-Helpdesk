@@ -17,7 +17,7 @@ The owner is a student who must be able to explain every file in an interview.
    installed package source before writing code. Also check the current free Gemini model names.
 3. **Keep it simple.** Plain Python, small files (under about 200 lines), type hints, short comments in simple English.
    No clever abstractions, no extra frameworks. If two designs work, pick the one that is easier to explain.
-4. **Free only.** The only external key allowed is one LLM key (Gemini by default). No paid services.
+4. **Free only.** Use free provider tiers only. Multiple LLM keys are allowed for ordered fallback (Gemini, Groq, then OpenRouter free models). Do not route requests to paid models.
 5. **Security rules (never break these):**
    - The LLM never chooses the employee ID. Code injects the logged-in employee's ID into every data tool.
    - No raw-SQL tool. The MCP server only has the fixed tools listed in the PRD.
@@ -38,7 +38,7 @@ The owner is a student who must be able to explain every file in an interview.
 
 ## Commands
 ```bash
-cp .env.example .env            # then add GEMINI_API_KEY
+cp .env.example .env            # then add one or more free provider keys
 docker compose up --build       # app at http://localhost:7860
 docker compose down -v          # full reset (also re-runs db/init/*.sql)
 docker compose exec app python -m scripts.run_eval     # run the 11 evaluation questions

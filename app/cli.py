@@ -16,7 +16,8 @@ async def chat() -> None:
         if question.lower() in {"quit", "exit"}:
             return
         result = await handle_message(question, employee_id, history)
-        print(f"Helpdesk: {result.answer}\n")
+        provider = result.provider or "Code guard / unavailable"
+        print(f"Helpdesk ({provider}): {result.answer}\n")
         if result.verdict == "error":
             print(f"Debug error type: {result.debug.get('error', 'unknown')}\n")
         history.extend([

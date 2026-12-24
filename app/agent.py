@@ -9,10 +9,11 @@ from typing import Any
 from pydantic import create_model
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_core.tools import BaseTool, StructuredTool
+from langchain_core.runnables import RunnableLambda
 from langchain_mcp_adapters.client import MultiServerMCPClient
 from langgraph.prebuilt import create_react_agent
 
-from app.llm import get_llm
+from app.llm import get_named_llm_candidates, _tag_provider
 from app.rag.retriever import search
 
 PROMPT_PATH = Path(__file__).parent / "prompts" / "system_prompt.md"
@@ -22,6 +23,10 @@ TOOL_NAMES = {
     "list_tickets": "list_my_tickets",
     "create_ticket": "create_ticket",
 }
+TICKET_CLARIFICATION = (
+    "Before I create the ticket, what exactly is wrong with your laptop? "
+    "Please include what you were doing, any error message, and when it started."
+)
 
 
 def _mcp_tool_url() -> str:
@@ -37,6 +42,43 @@ def _is_explicit_ticket_request(question: str) -> bool:
         question,
         flags=re.IGNORECASE,
     ))
+
+
+def _has_ticket_details(question: str) -> bool:
+    """Require a symptom or a clear request before creating a support ticket."""
+    return bool(re.search(
+        r"\b(?:won't|will not|can't|cannot|unable|broken|damaged|lost|stolen|"
+        r"error|fail(?:s|ed|ing)?|not working|disconnect(?:ed|s)?|slow|"
+        r"overheat(?:s|ed|ing)?|crash(?:es|ed|ing)?|blue screen|turn on|turn off|"
+        r"request|need|replace|repair|install|reset|doesn't|does not)\b",
+        question,
+        flags=re.IGNORECASE,
+    ))
+
+
+def _is_ticket_followup(question: str, history: list[dict[str, str]] | None) -> bool:
+    """Recognize a detailed answer to the fixed ticket clarification prompt."""
+    if not _has_ticket_details(question) or not history:
+        return False
+    previous_user_requested = any(
+        item.get("role") == "user" and _is_explicit_ticket_request(item.get("content", ""))
+        for item in history[-4:]
+    )
+
+
+def _provider_marker(used_provider: list[str], provider: str) -> RunnableLambda:
+    """Record the model that returned successfully and tag its message."""
+    def mark(message: Any) -> Any:
+        used_provider[:] = [provider]
+        return _tag_provider(message, provider)
+
+    return RunnableLambda(mark)
+    latest = history[-1]
+    return (
+        previous_user_requested
+        and latest.get("role") == "assistant"
+        and latest.get("content") == TICKET_CLARIFICATION
+    )
 
 
 def _ticket_priority(title: str, description: str, priority: str) -> str:
@@ -162,22 +204,48 @@ async def run_agent(
     employee_id: str,
     history: list[dict[str, str]] | None = None,
     channel: str = "text",
-) -> tuple[str, list[str], list[str], list[dict[str, Any]]]:
+) -> tuple[str, list[str], list[str], list[dict[str, Any]], str]:
     """Run one bounded ReAct turn and return answer, sources, tools, and chunks."""
     sources: list[str] = []
     tools_called: list[str] = []
     retrieved_chunks: list[dict[str, Any]] = []
     created_tickets: list[tuple[str, str]] = []
+    explicit_request = _is_explicit_ticket_request(question)
+    ticket_followup = _is_ticket_followup(question, history)
+    if explicit_request and not _has_ticket_details(question):
+        return TICKET_CLARIFICATION, sources, tools_called, retrieved_chunks, ""
     tools = [_policy_tool(sources, tools_called, retrieved_chunks)]
     tools.extend(await _data_tools(
         employee_id, tools_called, created_tickets,
-        allow_ticket=_is_explicit_ticket_request(question),
+        allow_ticket=explicit_request or ticket_followup,
     ))
     prompt = PROMPT_PATH.read_text(encoding="utf-8")
     if channel == "voice":
-        prompt += "\n\nFor voice replies, answer in at most 3 short sentences."
+        prompt += (
+            "\n\nFor voice replies, sound like a calm, helpful coworker. "
+            "Use natural, simple wording, answer in at most 3 short sentences, "
+            "and avoid formal filler or reading out headings."
+        )
+    used_provider: list[str] = []
+    bound_models = [
+        model.bind_tools(tools)
+        | _provider_marker(used_provider, provider)
+        for provider, model in get_named_llm_candidates()
+    ]
+    model_with_fallbacks = (
+        bound_models[0]
+        if len(bound_models) == 1
+        else bound_models[0].with_fallbacks(
+            bound_models[1:], exceptions_to_handle=(Exception,)
+        )
+    )
+
+    async def choose_model(_state: Any, _runtime: Any) -> Any:
+        """Give LangGraph one tool-bound model chain in provider priority order."""
+        return model_with_fallbacks
+
     agent = create_react_agent(
-        get_llm(), tools, prompt=SystemMessage(content=prompt), name="nimbus_helpdesk"
+        choose_model, tools, prompt=SystemMessage(content=prompt), name="nimbus_helpdesk"
     )
     messages = []
     for item in (history or [])[-12:]:
@@ -195,7 +263,8 @@ async def run_agent(
         if created_tickets:
             reference, priority = created_tickets[-1]
             return (f"Your IT ticket {reference} has been created with priority "
-                    f"{priority}.", sources, tools_called, retrieved_chunks)
+                    f"{priority}.", sources, tools_called, retrieved_chunks,
+                    used_provider[-1] if used_provider else "")
         raise
     answer = result["messages"][-1].content
     if isinstance(answer, list):
@@ -204,4 +273,4 @@ async def run_agent(
     if created_tickets:
         reference, priority = created_tickets[-1]
         answer = f"Your IT ticket {reference} has been created with priority {priority}."
-    return str(answer), sources, tools_called, retrieved_chunks
+    return str(answer), sources, tools_called, retrieved_chunks, used_provider[-1] if used_provider else ""

@@ -10,10 +10,20 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     # LLM
-    LLM_PROVIDER: str = "gemini"
+    # Providers are attempted in this order whenever one request fails.
+    LLM_FALLBACK_ORDER: str = "gemini,groq,openrouter"
     GEMINI_API_KEY: str = ""
     GEMINI_MODEL: str = "gemini-3.5-flash"
     GUARD_MODEL: str = "gemini-3.5-flash-lite"
+
+    GROQ_API_KEY: str = ""
+    GROQ_MODEL: str = "openai/gpt-oss-20b"
+    GROQ_GUARD_MODEL: str = ""
+
+    OPENROUTER_API_KEY: str = ""
+    OPENROUTER_BASE_URL: str = "https://openrouter.ai/api/v1"
+    OPENROUTER_MODEL: str = "openrouter/free"
+    OPENROUTER_GUARD_MODEL: str = ""
 
     # openai_compat fallback
     OPENAI_COMPAT_BASE_URL: str = ""
@@ -44,10 +54,17 @@ class Settings(BaseSettings):
 settings = Settings()
 
 # Convenience exports
-LLM_PROVIDER = settings.LLM_PROVIDER
+LLM_FALLBACK_ORDER = settings.LLM_FALLBACK_ORDER
 GEMINI_API_KEY = settings.GEMINI_API_KEY
 GEMINI_MODEL = settings.GEMINI_MODEL
 GUARD_MODEL = settings.GUARD_MODEL
+GROQ_API_KEY = settings.GROQ_API_KEY
+GROQ_MODEL = settings.GROQ_MODEL
+GROQ_GUARD_MODEL = settings.GROQ_GUARD_MODEL
+OPENROUTER_API_KEY = settings.OPENROUTER_API_KEY
+OPENROUTER_BASE_URL = settings.OPENROUTER_BASE_URL
+OPENROUTER_MODEL = settings.OPENROUTER_MODEL
+OPENROUTER_GUARD_MODEL = settings.OPENROUTER_GUARD_MODEL
 OPENAI_COMPAT_BASE_URL = settings.OPENAI_COMPAT_BASE_URL
 OPENAI_COMPAT_API_KEY = settings.OPENAI_COMPAT_API_KEY
 OPENAI_COMPAT_MODEL = settings.OPENAI_COMPAT_MODEL

@@ -22,18 +22,26 @@ class PipelineResult:
     tools_called: list[str] = field(default_factory=list)
     verdict: str = "ok"
     blocked: bool = False
+    provider: str = ""
     debug: dict[str, Any] = field(default_factory=dict)
 
 
 def _spoken_text(answer: str) -> str:
-    """Remove source lines and basic Markdown for speech output."""
+    """Create short, plain speech text and mention sources are on screen."""
+    has_sources = bool(re.search(r"(?im)^sources:\s*.+$", answer))
     answer = re.sub(r"(?im)^sources:\s*.*$", "", answer)
     answer = re.sub(r"[*_`#]", "", answer)
-    return " ".join(answer.split())
+    words = answer.split()
+    if has_sources:
+        words = words[:54]
+        words.append("I've listed the sources on screen.")
+    else:
+        words = words[:60]
+    return " ".join(words)
 
 
 def _history_text(content: Any) -> str:
-    """Convert Gradio message blocks or plain history text into safe text."""
+    """Convert chat history content into safe plain text."""
     if isinstance(content, str):
         return content
     if isinstance(content, list):
@@ -62,6 +70,7 @@ async def handle_message(
             spoken=_spoken_text(answer),
             verdict=input_result.verdict,
             blocked=True,
+            provider=input_result.provider,
             debug={"reason": input_result.reason,
                    "pii_redacted": input_result.pii_redacted,
                    "elapsed_ms": round((perf_counter() - started) * 1000)},
@@ -73,7 +82,7 @@ async def handle_message(
         for item in (history or [])[-12:]
     ]
     try:
-        answer, sources, tools_called, retrieved_chunks = await run_agent(
+        answer, sources, tools_called, retrieved_chunks, provider = await run_agent(
             input_result.text, employee_id, safe_history, channel
         )
     except Exception as exc:
@@ -105,6 +114,7 @@ async def handle_message(
         tools_called=tools_called,
         verdict=output_result.verdict,
         blocked=output_result.canary_found,
+        provider=provider,
         debug={"reason": input_result.reason,
                "pii_redacted": input_result.pii_redacted or output_result.pii_redacted,
                "canary_found": output_result.canary_found,

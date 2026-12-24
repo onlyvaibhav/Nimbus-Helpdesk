@@ -34,6 +34,7 @@ class InputGuardResult:
     reason: str = ""
     pii_redacted: bool = False
     blocked: bool = False
+    provider: str = ""
 
 
 def _status_code(error: Exception) -> int | None:
@@ -49,7 +50,7 @@ def _content_text(content: Any) -> str:
     return str(content)
 
 
-async def _classify(text: str) -> tuple[str, str]:
+async def _classify(text: str) -> tuple[str, str, str]:
     """Ask the small model to classify a redacted message; fail closed."""
     prompt = CLASSIFIER_PROMPT.read_text(encoding="utf-8")
     model = get_guard_llm()
@@ -64,13 +65,14 @@ async def _classify(text: str) -> tuple[str, str]:
             if verdict not in {"ok", "injection", "off_topic", "other_people_data"}:
                 raise ValueError("Classifier returned an unknown verdict")
             reason = redact(str(parsed.get("reason", "classifier decision")))
-            return verdict, reason[:80]
+            provider = str(getattr(response, "response_metadata", {}).get("provider", ""))
+            return verdict, reason[:80], provider
         except Exception as exc:
             if attempt < 2 and _status_code(exc) in (429, 503):
                 await asyncio.sleep(2 ** attempt)
                 continue
-            return "error", type(exc).__name__
-    return "error", "classifier retries exhausted"
+            return "error", type(exc).__name__, ""
+    return "error", "classifier retries exhausted", ""
 
 
 async def check_input(text: str, employee_id: str) -> InputGuardResult:
@@ -87,7 +89,7 @@ async def check_input(text: str, employee_id: str) -> InputGuardResult:
     if any(value != employee_id.upper() for value in mentioned_ids):
         return InputGuardResult(safe_text, "privacy", "other employee ID mentioned", pii_redacted, True)
 
-    verdict, reason = await _classify(safe_text)
+    verdict, reason, provider = await _classify(safe_text)
     if verdict == "other_people_data":
         verdict = "privacy"
     return InputGuardResult(
@@ -96,4 +98,5 @@ async def check_input(text: str, employee_id: str) -> InputGuardResult:
         reason=reason,
         pii_redacted=pii_redacted,
         blocked=verdict != "ok",
+        provider=provider,
     )

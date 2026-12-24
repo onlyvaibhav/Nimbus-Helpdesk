@@ -35,9 +35,10 @@ services:
 
   app:
     build: .
-    command: python -m app.main
+    command: streamlit run /app/app/main.py --server.address=0.0.0.0 --server.port=7860 --server.headless=true
     env_file: .env
     environment:
+      PYTHONPATH: /app
       MCP_SERVER_URL: http://mcp:8000/mcp
       DATABASE_URL: postgresql://mcp_user:mcp_readonly_pw@db:5432/helpdesk
     ports:

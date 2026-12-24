@@ -1,6 +1,6 @@
 # Package names only. After the first successful build, the coding agent must pin
 # exact versions here (pip freeze for these packages) so the reviewer gets the same result.
-gradio
+streamlit
 langgraph
 langchain
 langchain-core
