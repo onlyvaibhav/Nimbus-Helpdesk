@@ -35,7 +35,7 @@ services:
 
   app:
     build: .
-    command: streamlit run /app/app/main.py --server.address=0.0.0.0 --server.port=7860 --server.headless=true
+    command: python -m app.server
     env_file: .env
     environment:
       PYTHONPATH: /app

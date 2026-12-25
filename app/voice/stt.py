@@ -68,7 +68,14 @@ def transcribe(audio_bytes: bytes) -> TranscriptionResult:
         segments, _info = get_model().transcribe(
             str(audio_path),
             language="en",
+            beam_size=5,
+            initial_prompt=(
+                "Nimbus Labs HR and IT helpdesk. Sick leave, casual leave, earned leave, "
+                "leave balance, holiday, reimbursement, WiFi, VPN, password reset, laptop, "
+                "ticket, complaint, E101, E102, E103, E104, E105."
+            ),
             vad_filter=True,
+            vad_parameters={"min_silence_duration_ms": 500},
             condition_on_previous_text=False,
             no_speech_threshold=MAX_NO_SPEECH_PROBABILITY,
         )

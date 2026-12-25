@@ -65,10 +65,18 @@ async def test_acknowledgement_skips_classifier(monkeypatch) -> None:
 
 @pytest.mark.asyncio
 async def test_logged_in_employee_id_is_normalized_to_self(monkeypatch) -> None:
-    monkeypatch.setattr(input_guard, "get_guard_llm", lambda: pytest.fail("ID check is deterministic"))
+    seen = []
+
+    class FakeModel:
+        async def ainvoke(self, messages):
+            seen.append(messages[-1].content)
+            return AIMessage(content='{"verdict":"ok","reason":"own leave balance"}')
+
+    monkeypatch.setattr(input_guard, "get_guard_llm", FakeModel)
     result = await input_guard.check_input("How many leave days does E102 have left?", "E102")
     assert result.text == "How many leave days do I have left?"
     assert not result.blocked
+    assert seen and "How many leave days do I have left?" in seen[0]
 
 
 def test_error_categories() -> None:

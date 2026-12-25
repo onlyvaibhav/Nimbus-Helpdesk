@@ -47,7 +47,7 @@ def _make_model(
             google_api_key=GEMINI_API_KEY,
             temperature=temperature,
             max_retries=retries,
-            request_timeout=30,
+            request_timeout=15,
         )
     from langchain_openai import ChatOpenAI
 

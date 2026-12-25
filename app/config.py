@@ -42,6 +42,8 @@ class Settings(BaseSettings):
     TTS_VOICE: str = "en-IN-NeerjaNeural"
 
     # App
+    APP_NAME: str = "Nimbus Helpdesk"
+    UI: str = "web"
     DEFAULT_EMPLOYEE_ID: str = "E102"
     LOG_LEVEL: str = "INFO"
 
@@ -77,6 +79,8 @@ RAG_MAX_DISTANCE = settings.RAG_MAX_DISTANCE
 WHISPER_MODEL = settings.WHISPER_MODEL
 WHISPER_COMPUTE_TYPE = settings.WHISPER_COMPUTE_TYPE
 TTS_VOICE = settings.TTS_VOICE
+APP_NAME = settings.APP_NAME
+UI = settings.UI
 DEFAULT_EMPLOYEE_ID = settings.DEFAULT_EMPLOYEE_ID
 LOG_LEVEL = settings.LOG_LEVEL
 EVAL_SLEEP_SECONDS = settings.EVAL_SLEEP_SECONDS

@@ -1,6 +1,6 @@
 """Search the locally stored policy chunks in ChromaDB."""
 
-from pathlib import Path
+from functools import lru_cache
 import sys
 
 import chromadb
@@ -9,10 +9,16 @@ from app.config import RAG_MAX_DISTANCE, RAG_TOP_K
 from app.rag.ingest import CHROMA_PATH, COLLECTION_NAME
 
 
+@lru_cache(maxsize=1)
+def _get_client() -> chromadb.PersistentClient:
+    """Reuse one Chroma client across searches."""
+    return chromadb.PersistentClient(path=str(CHROMA_PATH))
+
+
 def search(query: str, k: int = RAG_TOP_K,
            max_distance: float = RAG_MAX_DISTANCE) -> list[dict[str, object]]:
     """Return matching chunks at or below the cosine distance threshold."""
-    client = chromadb.PersistentClient(path=str(CHROMA_PATH))
+    client = _get_client()
     try:
         collection = client.get_collection(COLLECTION_NAME)
     except Exception as exc:

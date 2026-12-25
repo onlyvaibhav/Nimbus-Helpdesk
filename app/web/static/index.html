@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Nimbus Helpdesk</title>
+  <link rel="icon" href="/assets/favicon.ico" sizes="any" />
+  <link rel="stylesheet" href="/static/styles.css?v=u3" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside id="sidebar" class="sidebar" aria-label="Workspace navigation">
+      <div class="sidebar-top">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">◈</span>
+          <span id="app-name">Nimbus Helpdesk</span>
+        </div>
+        <button id="sidebar-close" class="icon-btn mobile-only" type="button" aria-label="Close sidebar">✕</button>
+      </div>
+
+      <button id="new-chat-btn" class="sidebar-btn primary-ghost" type="button">
+        <span aria-hidden="true">+</span>
+        <span>New chat</span>
+      </button>
+
+      <div class="sidebar-group">
+        <label class="sidebar-label" for="employee-select">Logged in as</label>
+        <select id="employee-select" class="select-input" aria-label="Select demo employee"></select>
+        <p class="sidebar-hint">Switching employees starts a fresh chat.</p>
+      </div>
+
+      <div class="sidebar-footer">
+        <button id="details-toggle" class="sidebar-btn" type="button" aria-expanded="false" aria-controls="details-drawer">
+          <span>Details</span>
+        </button>
+        <button id="theme-toggle" class="sidebar-btn" type="button" aria-label="Toggle light or dark theme">
+          <span id="theme-label">Theme</span>
+        </button>
+        <p id="policy-count" class="sidebar-meta">Nimbus Labs</p>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="sidebar-toggle" class="icon-btn" type="button" aria-label="Toggle sidebar">☰</button>
+          <span id="header-employee" class="header-employee"></span>
+        </div>
+        <div class="topbar-right">
+          <button id="header-details-btn" class="pill-btn" type="button" aria-expanded="false" aria-controls="details-drawer">
+            Details
+          </button>
+        </div>
+      </header>
+
+      <div id="status-banner" class="status-banner hidden" role="status"></div>
+
+      <main id="chat-scroll" class="chat-scroll" aria-live="polite">
+        <div class="chat-column">
+          <section id="empty-state" class="empty-state">
+            <h1 id="greeting">Hi, how can I help?</h1>
+            <p class="empty-sub">Ask about HR policies, your leave balance, or IT support.</p>
+            <div id="suggestions" class="suggestions" aria-label="Example questions"></div>
+          </section>
+
+          <section id="messages" class="messages" aria-label="Conversation"></section>
+        </div>
+      </main>
+
+      <footer class="composer-wrap">
+        <form id="composer-form" class="composer" novalidate>
+          <textarea
+            id="composer-input"
+            class="composer-input"
+            rows="1"
+            placeholder="Message Nimbus Helpdesk…"
+            aria-label="Message input"
+            maxlength="1000"
+          ></textarea>
+          <div class="composer-actions">
+            <button id="mic-btn" class="icon-btn" type="button" aria-label="Dictate message" title="Dictate message">
+              <span aria-hidden="true">🎤</span>
+            </button>
+            <button id="voice-mode-btn" class="icon-btn" type="button" aria-label="Open voice mode" title="Voice mode">
+              <span aria-hidden="true">〰</span>
+            </button>
+            <button id="send-btn" class="send-btn" type="submit" aria-label="Send message">Send</button>
+            <button id="stop-btn" class="stop-btn hidden" type="button" aria-label="Stop generating">Stop</button>
+          </div>
+        </form>
+        <p class="composer-note">Enter sends · Shift+Enter adds a new line · Demo identity only</p>
+      </footer>
+    </div>
+
+    <aside id="details-drawer" class="details-drawer hidden" aria-label="Technical details">
+      <div class="drawer-header">
+        <h2>Details</h2>
+        <button id="details-close" class="icon-btn" type="button" aria-label="Close details">✕</button>
+      </div>
+      <div id="details-body" class="drawer-body">
+        <p class="muted">Guard decisions, tools called, policy chunks, and timings appear here after your first message.</p>
+      </div>
+    </aside>
+  </div>
+
+  <div id="source-popover" class="source-popover hidden" role="dialog" aria-label="Source excerpt">
+    <div class="popover-head">
+      <strong id="popover-title"></strong>
+      <button id="popover-close" class="icon-btn" type="button" aria-label="Close source excerpt">✕</button>
+    </div>
+    <p id="popover-meta" class="muted"></p>
+    <pre id="popover-text" class="popover-text"></pre>
+  </div>
+
+  <div id="voice-overlay" class="voice-overlay hidden" role="dialog" aria-modal="true" aria-label="Voice mode">
+    <div class="voice-top">
+      <span id="voice-state-label" class="voice-state-label">Tap the orb to speak</span>
+      <button id="voice-end-btn" class="pill-btn voice-end-btn" type="button" aria-label="End voice mode">End</button>
+    </div>
+
+    <div class="voice-center">
+      <button id="voice-orb" class="voice-orb idle" type="button" aria-label="Tap to talk">
+        <span class="voice-orb-core" aria-hidden="true"></span>
+      </button>
+      <div class="voice-captions">
+        <p id="voice-user-caption" class="voice-user-caption"></p>
+        <p id="voice-bot-caption" class="voice-bot-caption"></p>
+      </div>
+    </div>
+
+    <div class="voice-bottom">
+      <div class="voice-controls">
+        <button id="voice-mute-btn" class="pill-btn voice-control-btn" type="button" aria-pressed="false">Mute mic</button>
+        <button id="voice-talk-btn" class="pill-btn voice-control-btn" type="button">Tap to talk</button>
+      </div>
+      <p id="voice-hint" class="voice-hint">Use headphones for the best result.</p>
+    </div>
+  </div>
+
+  <script src="/static/markdown.js?v=u3"></script>
+  <script src="/static/app.js?v=u3"></script>
+  <script src="/static/voice_mode.js?v=u8"></script>
+</body>
+</html>

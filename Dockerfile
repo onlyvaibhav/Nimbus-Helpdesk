@@ -18,4 +18,4 @@ RUN python -c "from faster_whisper import WhisperModel; WhisperModel('${WHISPER_
 COPY . .
 
 EXPOSE 7860 8000
-CMD ["python", "-m", "app.main"]
+CMD ["python", "-m", "app.server"]

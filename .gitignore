@@ -2,6 +2,7 @@
 __pycache__/
 *.pyc
 .venv/
+venv/
 .chroma/
 pgdata/
 *.mp3
@@ -9,3 +10,9 @@ pgdata/
 tmp/
 .DS_Store
 .pytest_cache/
+.claude
+.vscode
+docs/AGENTS.md
+docs/TASKS.md
+docs/UPGRADE_BRIEF.md
+

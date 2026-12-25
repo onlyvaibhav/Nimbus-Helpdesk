@@ -10,6 +10,8 @@ from app.agent import (
 
 def test_clear_ticket_request_allows_ticket_tool() -> None:
     assert _is_explicit_ticket_request("Please raise a ticket for me.")
+    assert _is_explicit_ticket_request("I want to raise a complaint.")
+    assert _is_explicit_ticket_request("Please log a complain about my laptop.")
 
 
 def test_leave_request_does_not_allow_ticket_tool() -> None:

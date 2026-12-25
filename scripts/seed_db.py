@@ -1,6 +1,4 @@
-import os
 import psycopg
-from psycopg.rows import dict_row
 
 # Database connection parameters from config
 DB_USER = "helpdesk"
@@ -58,15 +56,6 @@ def main():
         created_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
     """)
-
-    # Insert employees
-    employees = [
-        ('E101', 'Priya Sharma', 'priya.sharma@nimbus.example', '+91 98765 43101', 'Engineering', 'Senior Engineer', 'Vikram Rao', '2021-06-14', 1800000, 'ABCPS1101A'),
-        ('E102', 'Rohan Mehta', 'rohan.mehta@nimbus.example', '+91 98765 43102', 'Engineering', 'Software Engineer', 'Priya Sharma', '2023-02-01', 1200000, 'ABCPM1102B'),
-        ('E103', 'Ananya Iyer', 'ananya.iyer@nimbus.example', '+91 98765 43103', 'HR', 'HR Executive', 'Meera Nair', '2022-09-12', 900000, 'ABCPI1103C'),
-        ('E104', 'Karan Verma', 'karan.verma@nimbus.example', '+91 98765 43104', 'Finance', 'Accountant', 'Sunil Gupta', '2020-01-20', 1000000, 'ABCPV1104D'),
-        ('E105', 'Sneha Reddy', 'sneha.reddy@nimbus.example', '+91 98765 43105', 'IT', 'IT Support Engineer', 'Arjun Menon', '2024-04-08', 800000, 'ABCPR1105E')
-    ]
 
     # Check if already seeded
     cur.execute("SELECT COUNT(*) FROM employees")

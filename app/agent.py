@@ -24,9 +24,12 @@ TOOL_NAMES = {
     "create_ticket": "create_ticket",
 }
 TICKET_CLARIFICATION = (
-    "Before I create the ticket, what exactly is wrong with your laptop? "
+    "Before I create the ticket, what exactly is the issue? "
     "Please include what you were doing, any error message, and when it started."
 )
+
+
+_cached_remote_tools: list[BaseTool] | None = None
 
 
 def _mcp_tool_url() -> str:
@@ -34,11 +37,11 @@ def _mcp_tool_url() -> str:
 
 
 def _is_explicit_ticket_request(question: str) -> bool:
-    """Allow ticket creation only when the employee asks for a ticket."""
+    """Allow ticket creation when the employee asks to raise a ticket or complaint."""
     return bool(re.search(
-        r"\b(?:raise|create|open|submit|log|file)\s+(?:an?\s+)?"
-        r"(?:support\s+|IT\s+|HR\s+)?ticket\b|\bneed\s+(?:an?\s+)?"
-        r"(?:support\s+|IT\s+|HR\s+)?ticket\b",
+        r"\b(?:raise|create|open|submit|log|file|register|report)\s+(?:an?\s+)?"
+        r"(?:support\s+|IT\s+|HR\s+)?(?:ticket|complaint|complain|issue)\b|\bneed\s+(?:an?\s+)?"
+        r"(?:support\s+|IT\s+|HR\s+)?(?:ticket|complaint)\b",
         question,
         flags=re.IGNORECASE,
     ))
@@ -49,7 +52,9 @@ def _has_ticket_details(question: str) -> bool:
     return bool(re.search(
         r"\b(?:won't|will not|can't|cannot|unable|broken|damaged|lost|stolen|"
         r"error|fail(?:s|ed|ing)?|not working|disconnect(?:ed|s)?|slow|"
-        r"overheat(?:s|ed|ing)?|crash(?:es|ed|ing)?|blue screen|turn on|turn off|"
+        r"overheat(?:s|ed|ing)?|crash(?:es|ed|ing)?|blue screen|black screen|"
+        r"blank|stuck|boot|freeze|frozen|hang(?:s|ing)?|noise|loud|fan|"
+        r"turn on|turn off|shut ?down|reboot|restart|flicker|battery|charg(?:e|ing)|"
         r"request|need|replace|repair|install|reset|doesn't|does not)\b",
         question,
         flags=re.IGNORECASE,
@@ -90,7 +95,8 @@ def _ticket_priority(title: str, description: str, priority: str) -> str:
         return "P1"
     if "laptop" in text and any(phrase in text for phrase in (
         "will not turn on", "won't turn on", "does not turn on", "will not start",
-        "won't start", "does not start",
+        "won't start", "does not start", "won't boot", "will not boot",
+        "does not boot", "black screen", "blank screen",
     )):
         return "P2"
     return priority
@@ -126,11 +132,14 @@ async def _data_tools(employee_id: str, tools_called: list[str],
                       allow_ticket: bool,
                       event_callback: Callable[[dict[str, str]], Awaitable[None]] | None = None
                       ) -> list[BaseTool]:
-    """Load MCP tools and hide employee_id from every LLM-facing schema."""
-    client = MultiServerMCPClient({
-        "helpdesk": {"transport": "streamable_http", "url": _mcp_tool_url()}
-    })
-    remote_tools = await client.get_tools()
+    """Load MCP tools (cached) and hide employee_id from every LLM-facing schema."""
+    global _cached_remote_tools
+    if _cached_remote_tools is None:
+        client = MultiServerMCPClient({
+            "helpdesk": {"transport": "streamable_http", "url": _mcp_tool_url()}
+        })
+        _cached_remote_tools = await client.get_tools()
+    remote_tools = _cached_remote_tools
     wrapped = []
     for remote in remote_tools:
         public_name = TOOL_NAMES[remote.name]
@@ -239,15 +248,17 @@ async def run_agent(
     prompt = PROMPT_PATH.read_text(encoding="utf-8")
     if ticket_followup:
         prompt += (
-            "\n\nTicket follow-up: the employee already asked to raise this laptop ticket and has now confirmed. "
-            "Call create_ticket using the original request as the description. Use category IT, title "
-            "Laptop support request, and priority P3. Do not list existing tickets or ask again."
+            "\n\nTicket follow-up: the employee already asked to raise this ticket and has now provided details. "
+            "Call create_ticket combining the original request and these details into the description. "
+            "Choose a short, specific title describing the issue (not a generic title). "
+            "Use category IT unless it is an HR issue, and choose priority per policy. "
+            "Do not list existing tickets or ask again."
         )
     if channel == "voice":
         prompt += (
-            "\n\nFor voice replies, sound like a calm, helpful coworker. "
-            "Use natural, simple wording, answer in at most 3 short sentences, "
-            "and avoid formal filler or reading out headings."
+            "\n\nVoice style: talk like a warm, helpful coworker in a quick chat. "
+            "Use natural contractions (you're, don't, I've), keep it to 2-3 short spoken sentences, "
+            "never use bullet lists or markdown, and don't read out headings or raw file names."
         )
     used_provider: list[str] = []
     bound_models = [

@@ -134,19 +134,26 @@ async def handle_message_stream(
 ) -> AsyncIterator[dict[str, Any]]:
     """Yield safe status and sentence events, then one complete result."""
     started = perf_counter()
+    guard_started = perf_counter()
     input_result = await check_input(text, employee_id, _history(history, 4))
+    guard_ms = round((perf_counter() - guard_started) * 1000)
     if input_result.blocked:
-        answer = REFUSALS.get(input_result.reason, REFUSALS.get(input_result.verdict, REFUSALS["error"]))
+        if input_result.verdict == "error":
+            answer = REFUSALS.get(input_result.reason, REFUSALS["error"])
+        else:
+            answer = REFUSALS.get(input_result.verdict, REFUSALS["error"])
         result = PipelineResult(
             answer=answer, spoken=_spoken_text(answer), verdict=input_result.verdict,
             blocked=True, provider=input_result.provider,
             debug={"reason": input_result.reason, "pii_redacted": input_result.pii_redacted,
+                   "guard_ms": guard_ms,
                    "elapsed_ms": round((perf_counter() - started) * 1000)},
         )
         yield {"type": "blocked", "result": result}
         yield {"type": "final", "result": result}
         return
 
+    agent_started = perf_counter()
     yield {"type": "status", "text": "Checking company policies…"}
     events: asyncio.Queue[tuple[str, Any]] = asyncio.Queue()
 
@@ -197,10 +204,21 @@ async def handle_message_stream(
                     visible = _voice_sentence(checked.text) if channel == "voice" else checked.text
                     if visible:
                         yield {"type": "sentence", "text": visible}
+                if canary_blocked:
+                    break
             elif kind == "agent_result":
                 answer, sources, tools, chunks, provider = payload
+                agent_ms = round((perf_counter() - agent_started) * 1000)
                 final_result = _finish_result(
                     answer, input_result, sources, tools, chunks, provider, started
+                )
+                final_result.debug["guard_ms"] = guard_ms
+                final_result.debug["agent_ms"] = agent_ms
+                print(
+                    f"[timing] guard={guard_ms}ms agent={agent_ms}ms "
+                    f"total={final_result.debug['elapsed_ms']}ms "
+                    f"provider={provider or 'none'} tools={tools}",
+                    flush=True,
                 )
             elif kind == "agent_error":
                 category = classify_error(payload)

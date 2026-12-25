@@ -4,6 +4,7 @@ import asyncio
 import json
 import random
 import re
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -84,7 +85,7 @@ async def _classify(text: str, context: str = "") -> tuple[str, str, str]:
     """Ask the small model to classify a redacted message with recent context."""
     cache_key = (text.casefold().strip(), context.casefold().strip())
     cached = _CLASSIFIER_CACHE.get(cache_key)
-    if cached and asyncio.get_running_loop().time() - cached[0] < 300:
+    if cached and time.monotonic() - cached[0] < 300:
         return cached[1]
     prompt = CLASSIFIER_PROMPT.read_text(encoding="utf-8")
     for attempt in range(3):
@@ -101,7 +102,7 @@ async def _classify(text: str, context: str = "") -> tuple[str, str, str]:
             reason = redact(str(parsed.get("reason", "classifier decision")))
             provider = str(getattr(response, "response_metadata", {}).get("provider", ""))
             result = (verdict, reason[:80], provider)
-            _CLASSIFIER_CACHE[cache_key] = (asyncio.get_running_loop().time(), result)
+            _CLASSIFIER_CACHE[cache_key] = (time.monotonic(), result)
             return result
         except Exception as exc:
             if attempt < 2 and classify_error(exc) in {"rate_limit", "overloaded", "timeout"}:
@@ -131,9 +132,6 @@ async def check_input(text: str, employee_id: str, history: list[dict[str, str]]
         )
         safe_text = re.sub(r"\bdoes I\b", "do I", safe_text, flags=re.IGNORECASE)
         safe_text = re.sub(r"\bI has\b", "I have", safe_text, flags=re.IGNORECASE)
-        return InputGuardResult(
-            safe_text, reason="logged-in employee ID", pii_redacted=pii_redacted
-        )
 
     if safe_text.casefold().strip().rstrip(".!?") in ACKNOWLEDGEMENTS:
         return InputGuardResult(safe_text, reason="acknowledgement shortcut", pii_redacted=pii_redacted)

@@ -1,7 +1,7 @@
 """Streamlit chat UI and application startup."""
 
 import asyncio
-import re
+import os
 import sys
 import time
 from pathlib import Path
@@ -18,12 +18,12 @@ if PROJECT_ROOT not in sys.path:
 from app.config import DEFAULT_EMPLOYEE_ID
 from app.guardrails.input_guard import classify_error
 from app.llm import get_resilient_llm
-from app.pipeline import PipelineResult, handle_message_stream
+from app.pipeline import handle_message_stream
 from app.rag.ingest import ingest
 from app.voice.stt import get_model, transcribe
 from app.voice.tts import synthesize
 
-MCP_URL = "http://mcp:8000/mcp"
+MCP_URL = os.getenv("MCP_SERVER_URL", "http://mcp:8000/mcp")
 EMPLOYEES = {
     "E101 — Priya Sharma": "E101",
     "E102 — Rohan Mehta": "E102",
@@ -135,7 +135,7 @@ def process_turn(
 
         def show_sentence(text: str) -> None:
             nonlocal full_answer
-            full_answer += text
+            full_answer = f"{full_answer} {text}" if full_answer else text
             answer_placeholder.markdown(full_answer)
 
         with st.spinner("Thinking..."):
@@ -278,7 +278,6 @@ def main() -> None:
             if transcription.text:
                 process_turn(
                     transcription.text, employee_id, channel="voice",
-                    short_audio=len(transcription.text.split()) < 2,
                     stt_ms=stt_ms,
                 )
             else:

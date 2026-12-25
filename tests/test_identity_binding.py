@@ -28,6 +28,7 @@ async def test_data_tool_schema_hides_and_wrapper_injects_employee_id(monkeypatc
         async def get_tools(self):
             return [FakeRemoteTool()]
 
+    monkeypatch.setattr(agent, "_cached_remote_tools", None)
     monkeypatch.setattr(agent, "MultiServerMCPClient", FakeClient)
     tools = await agent._data_tools("E102", [], [], allow_ticket=False)
     tool = tools[0]
