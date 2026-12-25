@@ -12,7 +12,6 @@ tmp/
 .pytest_cache/
 .claude
 .vscode
-docs/AGENTS.md
-docs/TASKS.md
-docs/UPGRADE_BRIEF.md
+docs/misc
+
 
