@@ -37,7 +37,7 @@ class Settings(BaseSettings):
     RAG_MAX_DISTANCE: float = 0.6
 
     # Voice
-    WHISPER_MODEL: str = "base"
+    WHISPER_MODEL: str = "small"
     WHISPER_COMPUTE_TYPE: str = "int8"
     TTS_VOICE: str = "en-IN-NeerjaNeural"
 
@@ -51,6 +51,7 @@ class Settings(BaseSettings):
     # Database (demo credentials, not published outside Docker)
     POSTGRES_USER: str = "helpdesk"
     POSTGRES_PASSWORD: str = "helpdesk_pw"
+
 
 settings = Settings()
 
