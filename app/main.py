@@ -16,9 +16,9 @@ if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
 from app.config import DEFAULT_EMPLOYEE_ID
-from app.llm import get_resilient_llm
 from app.guardrails.input_guard import classify_error
-from app.pipeline import handle_message
+from app.llm import get_resilient_llm
+from app.pipeline import PipelineResult, handle_message_stream
 from app.rag.ingest import ingest
 from app.voice.stt import get_model, transcribe
 from app.voice.tts import synthesize
@@ -93,11 +93,29 @@ def debug_summary(result: Any) -> dict[str, Any]:
     }
 
 
-def typewriter_chunks(text: str):
-    """Yield small text pieces so Streamlit can reveal replies gradually."""
-    for chunk in re.findall(r"\S+\s*", text):
-        time.sleep(0.025)
-        yield chunk
+def _consume_stream(
+    prompt: str,
+    employee_id: str,
+    history: list[dict[str, str]] | None,
+    channel: str,
+    on_sentence: Any,
+    status_slot: Any,
+) -> Any:
+    """Collect the guarded stream, showing sentences as they arrive."""
+
+    async def runner() -> Any:
+        async for event in handle_message_stream(prompt, employee_id, history, channel):
+            if event["type"] == "status":
+                status_slot.caption(event["text"])
+            elif event["type"] == "sentence":
+                on_sentence(event["text"])
+            elif event["type"] == "blocked":
+                status_slot.caption("Blocked by a safety check.")
+            elif event["type"] == "final":
+                return event["result"]
+        raise RuntimeError("Pipeline stream ended without a final result")
+
+    return asyncio.run(runner())
 
 
 def process_turn(
@@ -110,14 +128,28 @@ def process_turn(
     with st.chat_message("user"):
         st.markdown(prompt)
     with st.chat_message("assistant"):
+        answer_placeholder = st.empty()
+        status_placeholder = st.empty()
+        full_answer = ""
+        result = None
+
+        def show_sentence(text: str) -> None:
+            nonlocal full_answer
+            full_answer += text
+            answer_placeholder.markdown(full_answer)
+
         with st.spinner("Thinking..."):
-            result = asyncio.run(handle_message(prompt, employee_id, history, channel=channel))
+            result = _consume_stream(
+                prompt, employee_id, history, channel, show_sentence, status_placeholder
+            )
         if short_audio and (not result.blocked or result.verdict == "length"):
             result.answer = "I didn't catch that. Please try again."
             result.spoken = result.answer
-        st.write_stream(typewriter_chunks(result.answer))
-        provider_label = result.provider.title() if result.provider else "Code guard / unavailable"
-        st.caption(f"Answered by {provider_label}")
+        answer_placeholder.markdown(result.answer)
+        if result.provider:
+            status_placeholder.caption(f"Answered by {result.provider.title()}")
+        else:
+            status_placeholder.caption("Answered by the code guard / unavailable")
         tts_ms = 0
         if channel == "voice" and result.spoken:
             try:
@@ -128,6 +160,7 @@ def process_turn(
                     st.audio(audio_bytes, format="audio/mp3", autoplay=True)
             except Exception:
                 st.caption("Audio playback is unavailable right now. The text answer is shown above.")
+
     st.session_state.messages.append({
         "role": "assistant", "content": result.answer, "provider": result.provider
     })
