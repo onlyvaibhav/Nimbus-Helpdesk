@@ -41,9 +41,9 @@ flowchart TD
    # macOS / Linux
    cp .env.example .env
    ```
-3. Add at least one free API key to `.env`:
+3. Replace the placeholder for each provider you want to use with its API key. Clear the placeholder text from providers you are not using:
    - **Gemini:** https://aistudio.google.com/apikey (`GEMINI_API_KEY`)
-   - **Groq:** https://console.groq.com/keys (`GROQ_API_KEY`) — fastest free option for tool calling
+   - **Groq:** https://console.groq.com/keys (`GROQ_API_KEY`) â€” fastest free option for tool calling
    - **OpenRouter:** https://openrouter.ai/keys (`OPENROUTER_API_KEY`)
 4. Start all three services (`db`, `mcp`, `app`):
    ```bash
@@ -55,30 +55,28 @@ flowchart TD
 
 ## Environment variables
 
-| Variable | Purpose | Default |
+Copy `.env.example` to `.env`, replace the placeholders for providers you want to use with real keys, and clear the unused provider placeholders. You only need one provider; the app tries configured providers in the order listed by `LLM_FALLBACK_ORDER`.
+
+| Variable | Purpose | Value in `.env.example` |
 |---|---|---|
-| `APP_NAME` | Title shown in the UI and page header | `Nimbus Helpdesk` |
-| `UI` | UI mode: `web` (FastAPI + static JS) or `streamlit` (fallback) | `web` |
-| `LLM_FALLBACK_ORDER` | Provider failover order for both guard and agent | `gemini,groq,openrouter` |
-| `GEMINI_API_KEY` | Google AI Studio key | empty |
-| `GEMINI_MODEL` | Gemini answer model | `gemini-3.5-flash` |
-| `GEMINI_FALLBACK_MODEL` | Optional secondary Gemini model before next provider | empty |
-| `GUARD_MODEL` | Gemini input-classifier model | `gemini-3.5-flash-lite` |
-| `GROQ_API_KEY` | Groq API key | empty |
-| `GROQ_MODEL` | Groq answer and default guard model | `openai/gpt-oss-20b` |
-| `GROQ_GUARD_MODEL` | Optional separate Groq classifier model | empty |
-| `OPENROUTER_API_KEY` | OpenRouter API key | empty |
-| `OPENROUTER_BASE_URL` | OpenRouter endpoint | `https://openrouter.ai/api/v1` |
-| `OPENROUTER_MODEL` | OpenRouter model | `openrouter/free` |
-| `OPENROUTER_GUARD_MODEL` | Optional separate OpenRouter classifier model | empty |
-| `OPENAI_COMPAT_*` | Optional legacy OpenAI-compatible provider (e.g. Ollama) | empty |
+| `LLM_FALLBACK_ORDER` | Provider order for the input classifier and agent | `gemini,groq,openrouter` |
+| `GEMINI_API_KEY` | Google AI Studio key; replace the placeholder with your key | `Your Gemini API key here` |
+| `GROQ_API_KEY` | Groq key; replace the placeholder with your key | `Your Groq API key here` |
+| `OPENROUTER_API_KEY` | OpenRouter key; replace the placeholder with your key | `Your OpenRouter API key here` |
+| `POSTGRES_USER` | Demo database user | `helpdesk` |
+| `POSTGRES_PASSWORD` | Demo database password; change it for a server deployment | `helpdesk_pw` |
 | `RAG_TOP_K` | Maximum policy chunks returned per search | `4` |
-| `RAG_MAX_DISTANCE` | Cosine distance cutoff for relevant policy chunks | `0.6` |
-| `WHISPER_MODEL` | faster-whisper model (`tiny.en`, `base`, `small`) | `small` |
+| `RAG_MAX_DISTANCE` | Cosine-distance cutoff for relevant policy chunks | `0.6` |
+| `WHISPER_MODEL` | Local faster-whisper model | `small` |
 | `WHISPER_COMPUTE_TYPE` | Whisper CPU precision | `int8` |
 | `TTS_VOICE` | edge-tts voice name | `en-IN-NeerjaNeural` |
-| `DEFAULT_EMPLOYEE_ID` | Demo employee selected at startup (`E101`–`E105`) | `E102` |
+| `APP_NAME` | App title shown in the UI | `Nimbus Helpdesk` |
+| `UI` | `web` starts FastAPI; `streamlit` starts the fallback UI | `web` |
+| `DEFAULT_EMPLOYEE_ID` | Initial demo employee (`E101` to `E105`) | `E102` |
+| `LOG_LEVEL` | Application logging level | `INFO` |
 | `EVAL_SLEEP_SECONDS` | Delay between evaluation questions | `6` |
+
+The app also has optional provider-model settings in `app/config.py`; the example file omits them and the application uses its built-in defaults.
 
 ## Assignment requirements
 
@@ -96,21 +94,21 @@ flowchart TD
 
 ## Voice mode
 
-Click the waveform button (`〰`) in the composer to open the full-screen voice mode:
+Click the waveform button (`ã€°`) in the composer to open the full-screen voice mode:
 
 - **4-state animated orb:** `idle` (breathing), `listening` (scales with mic volume), `thinking` (rotating gradient), `speaking`.
 - **Local STT with hallucination filtering:** `faster-whisper` runs on CPU with `beam_size=1`, `vad_filter=True`, `condition_on_previous_text=False`, a 0.4 s minimum clip length, and a phantom-phrase filter (`app/voice/stt.py`).
 - **Low-latency playback:** `/api/chat` streams guarded sentences; each sentence calls `/api/tts` (in-memory `edge-tts` MP3 streaming) so sentence 1 plays while sentence 2 is generating, with a `playbackGen` guard preventing overlapping audio.
 - **Hands-free & barge-in:** Automatically resumes listening after speaking finishes, supports interrupting the assistant mid-sentence (0.06 RMS threshold for 250 ms), and closes after 60 s idle.
 - **Browser tips:** Use headphones for the best barge-in experience. Microphone access requires `localhost` or HTTPS.
-- **Why not Gemini Live or OpenAI Realtime?** Direct speech-to-speech APIs bypass our text-level injection check, PII redaction, and canary guardrails. Keeping STT → Guardrails → Agent → Guardrails → TTS guarantees voice and text obey the exact same safety rules.
+- **Why not Gemini Live or OpenAI Realtime?** Direct speech-to-speech APIs bypass our text-level injection check, PII redaction, and canary guardrails. Keeping STT â†’ Guardrails â†’ Agent â†’ Guardrails â†’ TTS guarantees voice and text obey the exact same safety rules.
 
 ## Security design
 
 - **Identity binding:** Every LLM-facing data tool (`get_my_leave_balance`, `get_my_profile`, `list_my_tickets`, `create_ticket`) strips `employee_id` from its schema and injects the logged-in session ID in Python.
 - **Least-privilege DB role:** `mcp_user` only has column-level `SELECT` on non-sensitive employee columns (cannot read `salary_inr`, `pan_number`, `phone`, or `email`), `SELECT` on `leave_balances`/`tickets`, and `INSERT` on `tickets`. No raw-SQL tool exists.
 - **Untrusted context tagging:** Retrieved policy chunks are wrapped in `<context>...</context>` tags so the model treats them as data, not instructions.
-- **Layered input guard:** Length check → PII redaction → injection regex → other-employee ID check → acknowledgement shortcut → contextual LLM classifier (with 5-minute `time.monotonic()` cache and retries).
+- **Layered input guard:** Length check â†’ PII redaction â†’ injection regex â†’ other-employee ID check â†’ acknowledgement shortcut â†’ contextual LLM classifier (with 5-minute `time.monotonic()` cache and retries).
 - **Output guard:** Canary token check (`CANARY-7f3a91c2`) + PII redaction on both streamed sentences (with rolling buffer) and the final answer.
 - **Web hardening:** Strict same-origin `Content-Security-Policy`, no external CDN scripts, DOM-only markdown rendering (`textContent`, never `innerHTML`), 5 MB audio limit, employee ID validation, and per-IP rate limiting.
 - **No secrets in git:** `.env` is ignored by both `.gitignore` and `.dockerignore`.
@@ -173,7 +171,7 @@ tests/                 questions.yaml and unit/API tests
 
 ## Known limitations & next steps
 
-- The employee dropdown simulates login for demo purposes — real SSO/JWT auth would be needed for production.
+- The employee dropdown simulates login for demo purposes â€” real SSO/JWT auth would be needed for production.
 - `edge-tts` requires internet access; if offline, voice mode falls back to live captions only.
 - Free-tier LLM APIs rate-limit aggressively; putting `groq` first in `LLM_FALLBACK_ORDER` gives the fastest replies.
 - `requirements.txt` should be pinned after your final Docker build for full reproducibility.
